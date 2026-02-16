@@ -1,0 +1,16 @@
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Documentation
+*.md
+LICENSE
+
+# Git
+.git/
+.gitignore

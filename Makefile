@@ -80,7 +80,7 @@ xoff: ## Disable Xdebug
 	@echo "Xdebug disabled"
 
 mysql: ## Open a MySQL client shell in the web container
-	$(DC) exec web mysql -h$${MYSQL_HOST:-db} -u$${MYSQL_USER:-root} -p$${MYSQL_PASSWORD:-rootpass}
+	$(DC) exec web mysql -h$${MARIADB_HOST:-db} -u$${MARIADB_USER:-root} -p$${MARIADB_PASSWORD:-rootpass}
 
 vhosts: ## List Apache vhosts
 	@$(DC) exec -u root web apachectl -t -D DUMP_VHOSTS 2>/dev/null \

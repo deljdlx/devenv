@@ -453,10 +453,10 @@ services:
       COMPOSER_CACHE_DIR: /tmp/composer/cache
       XDG_CACHE_HOME: /tmp/.cache
 
-      MYSQL_HOST: ${MYSQL_HOST:-db}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-devenv}
-      MYSQL_USER: ${MYSQL_USER:-root}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-rootpass}
+      MARIADB_HOST: ${MARIADB_HOST:-db}
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-devenv}
+      MARIADB_USER: ${MARIADB_USER:-root}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-rootpass}
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-rootpass}
 
       # Elasticsearch endpoint for app logging
@@ -466,6 +466,12 @@ services:
       ELASTIC_APM_ENABLED: ${ELASTIC_APM_ENABLED:-false}
       # XDEBUG_MODE: debug,develop
       # XDEBUG_CONFIG: client_host=host.docker.internal client_port=9003
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost/ >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
     networks:
       - app-net
     labels:

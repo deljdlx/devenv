@@ -101,8 +101,8 @@ fi
 
 # ask for rebooting containers
 if gum confirm "Redémarrer les conteneurs Docker pour appliquer les modifications ?"; then
-    docker-compose down
-    docker-compose up -d
+    docker compose down
+    docker compose up -d
     echo "Conteneurs Docker redémarrés."
 else
     echo "N'oubliez pas de redémarrer les conteneurs Docker plus tard pour appliquer les modifications."

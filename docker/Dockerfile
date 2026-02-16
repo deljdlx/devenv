@@ -202,7 +202,7 @@ RUN sed -i 's/^;clear_env = no/clear_env = no/' /etc/php/7.4/fpm/pool.d/www.conf
 # ===================================================
 RUN a2dissite 000-default.conf && a2dismod php7.* php8.* || true
 
-# handlind now by docker-compose volume mount
+# handled now by docker compose volume mount
 # COPY apache/web.conf /etc/apache2/sites-available/web.conf
 # RUN a2ensite web.conf
 
