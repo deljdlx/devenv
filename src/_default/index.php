@@ -119,10 +119,10 @@ function checkHttp(string $url, float $timeout = 2.0): array {
 }
 
 function checkPdo(): array {
-    $host = $_ENV['MYSQL_HOST'] ?? $_SERVER['MYSQL_HOST'] ?? 'db';
-    $db   = $_ENV['MYSQL_DATABASE'] ?? $_SERVER['MYSQL_DATABASE'] ?? 'devenv';
-    $user = $_ENV['MYSQL_USER'] ?? $_SERVER['MYSQL_USER'] ?? 'root';
-    $pass = $_ENV['MYSQL_PASSWORD'] ?? $_SERVER['MYSQL_PASSWORD'] ?? 'rootpass';
+    $host = $_ENV['MARIADB_HOST'] ?? $_SERVER['MARIADB_HOST'] ?? 'db';
+    $db   = $_ENV['MARIADB_DATABASE'] ?? $_SERVER['MARIADB_DATABASE'] ?? 'devenv';
+    $user = $_ENV['MARIADB_USER'] ?? $_SERVER['MARIADB_USER'] ?? 'root';
+    $pass = $_ENV['MARIADB_PASSWORD'] ?? $_SERVER['MARIADB_PASSWORD'] ?? 'rootpass';
     $t0 = microtime(true);
     try {
         $pdo = new PDO("mysql:host=$host;dbname=$db;charset=utf8mb4", $user, $pass, [
@@ -220,6 +220,7 @@ $services = [
     'Redis'         => ['check' => 'tcp',  'host' => 'redis',         'port' => 6379],
     'RabbitMQ'      => ['check' => 'tcp',  'host' => 'rabbitmq',      'port' => 5672],
     'Mailhog SMTP'  => ['check' => 'tcp',  'host' => 'mailhog',      'port' => 1025],
+    'Docker Proxy'  => ['check' => 'http', 'url'  => 'http://docker-socket-proxy:2375/version'],
 ];
 
 $serviceResults = [];
@@ -356,6 +357,52 @@ if ($testAction !== null) {
     }
 }
 
+/*----------------- Docker Socket Proxy checks -----------------*/
+
+$dockerProxyUrl = 'http://docker-socket-proxy:2375';
+$dockerInfo     = null;
+$dockerVersion  = null;
+$dockerContainers = [];
+$dockerImages     = [];
+$dockerNetworks   = [];
+$dockerVolumes    = [];
+$dockerProxyOk    = false;
+
+$dockerPing = checkHttp("$dockerProxyUrl/version", 2.0);
+$dockerProxyOk = $dockerPing['ok'] ?? false;
+
+if ($dockerProxyOk) {
+    $infoRes = queryEs("$dockerProxyUrl/info");
+    if ($infoRes['data']) {
+        $dockerInfo = $infoRes['data'];
+    }
+
+    $verRes = queryEs("$dockerProxyUrl/version");
+    if ($verRes['data']) {
+        $dockerVersion = $verRes['data'];
+    }
+
+    $ctRes = queryEs("$dockerProxyUrl/containers/json?all=true");
+    if ($ctRes['data'] && is_array($ctRes['data'])) {
+        $dockerContainers = $ctRes['data'];
+    }
+
+    $imgRes = queryEs("$dockerProxyUrl/images/json");
+    if ($imgRes['data'] && is_array($imgRes['data'])) {
+        $dockerImages = $imgRes['data'];
+    }
+
+    $netRes = queryEs("$dockerProxyUrl/networks");
+    if ($netRes['data'] && is_array($netRes['data'])) {
+        $dockerNetworks = $netRes['data'];
+    }
+
+    $volRes = queryEs("$dockerProxyUrl/volumes");
+    if ($volRes['data'] && isset($volRes['data']['Volumes']) && is_array($volRes['data']['Volumes'])) {
+        $dockerVolumes = $volRes['data']['Volumes'];
+    }
+}
+
 /*----------------- Elastic APM checks -----------------*/
 
 $apmExtLoaded    = extension_loaded('elastic_apm');
@@ -419,6 +466,7 @@ $defaultTab = ($testAction !== null) ? 'infra' : 'php';
         <button class="tab<?= $defaultTab === 'php' ? ' active' : '' ?>" data-tab="php">PHP Runtime</button>
         <button class="tab<?= $defaultTab === 'system' ? ' active' : '' ?>" data-tab="system">System</button>
         <button class="tab<?= $defaultTab === 'infra' ? ' active' : '' ?>" data-tab="infra">Infrastructure</button>
+        <button class="tab<?= $defaultTab === 'docker' ? ' active' : '' ?>" data-tab="docker">Docker</button>
     </nav>
 
     <main>
@@ -940,6 +988,251 @@ $defaultTab = ($testAction !== null) ? 'infra' : 'php';
                     </div>
                 </div>
             </div>
+
+        </div>
+
+        <!-- ==================== Docker ==================== -->
+        <div class="tab-panel<?= $defaultTab === 'docker' ? ' active' : '' ?>" id="tab-docker">
+
+            <?php if (!$dockerProxyOk): ?>
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <div class="card-title">Docker Socket Proxy</div>
+                            <div class="card-sub">Connexion via <code><?= h($dockerProxyUrl) ?></code></div>
+                        </div>
+                        <div class="label">proxy</div>
+                    </div>
+                    <div class="hint">
+                        <?= statusIcon(false) ?> Le <strong>docker-socket-proxy</strong> n'est pas joignable.
+                        Vérifier que le profil <code>tools</code> est actif :
+                        <code>docker compose --profile tools up -d</code>
+                    </div>
+                </div>
+            <?php else: ?>
+
+                <!-- Docker info + version -->
+                <div class="infra-row">
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Docker Engine</div>
+                                <div class="card-sub">Infos du daemon via le socket proxy</div>
+                            </div>
+                            <div class="label">engine</div>
+                        </div>
+                        <table>
+                            <?php if ($dockerVersion): ?>
+                                <tr>
+                                    <td class="key">Docker Version</td>
+                                    <td class="val"><?= h($dockerVersion['Version'] ?? 'N/A') ?></td>
+                                </tr>
+                                <tr>
+                                    <td class="key">API Version</td>
+                                    <td class="val"><?= h($dockerVersion['ApiVersion'] ?? 'N/A') ?></td>
+                                </tr>
+                                <tr>
+                                    <td class="key">OS / Arch</td>
+                                    <td class="val"><?= h(($dockerVersion['Os'] ?? '') . '/' . ($dockerVersion['Arch'] ?? '')) ?></td>
+                                </tr>
+                                <tr>
+                                    <td class="key">Go Version</td>
+                                    <td class="val"><?= h($dockerVersion['GoVersion'] ?? 'N/A') ?></td>
+                                </tr>
+                            <?php endif; ?>
+                            <?php if ($dockerInfo): ?>
+                                <tr>
+                                    <td class="key">Containers</td>
+                                    <td class="val">
+                                        <?= (int)($dockerInfo['ContainersRunning'] ?? 0) ?> running /
+                                        <?= (int)($dockerInfo['ContainersStopped'] ?? 0) ?> stopped /
+                                        <?= (int)($dockerInfo['ContainersPaused'] ?? 0) ?> paused
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="key">Images</td>
+                                    <td class="val"><?= (int)($dockerInfo['Images'] ?? 0) ?></td>
+                                </tr>
+                                <tr>
+                                    <td class="key">Server Name</td>
+                                    <td class="val"><?= h($dockerInfo['Name'] ?? 'N/A') ?></td>
+                                </tr>
+                                <tr>
+                                    <td class="key">Kernel</td>
+                                    <td class="val"><?= h($dockerInfo['KernelVersion'] ?? 'N/A') ?></td>
+                                </tr>
+                                <tr>
+                                    <td class="key">OS Type</td>
+                                    <td class="val"><?= h($dockerInfo['OSType'] ?? 'N/A') ?></td>
+                                </tr>
+                                <tr>
+                                    <td class="key">Total Memory</td>
+                                    <td class="val"><?= isset($dockerInfo['MemTotal']) ? bytesToHuman($dockerInfo['MemTotal']) : 'N/A' ?></td>
+                                </tr>
+                                <tr>
+                                    <td class="key">CPUs</td>
+                                    <td class="val"><?= (int)($dockerInfo['NCPU'] ?? 0) ?></td>
+                                </tr>
+                                <tr>
+                                    <td class="key">Storage Driver</td>
+                                    <td class="val"><?= h($dockerInfo['Driver'] ?? 'N/A') ?></td>
+                                </tr>
+                            <?php endif; ?>
+                        </table>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Socket Proxy</div>
+                                <div class="card-sub">Permissions &amp; latence</div>
+                            </div>
+                            <div class="label">proxy</div>
+                        </div>
+                        <table>
+                            <tr>
+                                <td class="key">Proxy URL</td>
+                                <td class="val"><code><?= h($dockerProxyUrl) ?></code></td>
+                            </tr>
+                            <tr>
+                                <td class="key">Status</td>
+                                <td class="val"><?= statusIcon(true) ?> Connected</td>
+                            </tr>
+                            <tr>
+                                <td class="key">Latency</td>
+                                <td class="val"><?= $dockerPing['ms'] ?>&nbsp;ms</td>
+                            </tr>
+                        </table>
+                        <div class="hint">
+                            Ce proxy (<code>tecnativa/docker-socket-proxy</code>) expose l'API Docker en lecture seule.
+                            Les opérations d'écriture (POST/DELETE) sont désactivées par défaut.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Containers -->
+                <div class="infra-bottom">
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Containers</div>
+                                <div class="card-sub"><?= count($dockerContainers) ?> container(s) (all states)</div>
+                            </div>
+                            <div class="label">containers</div>
+                        </div>
+                        <?php if ($dockerContainers): ?>
+                            <div class="env-scroll">
+                                <table>
+                                    <tr><th>Name</th><th>Image</th><th>State</th><th>Status</th><th>Ports</th></tr>
+                                    <?php foreach ($dockerContainers as $ct):
+                                        $name = ltrim(($ct['Names'][0] ?? ''), '/');
+                                        $state = $ct['State'] ?? '';
+                                        $stateOk = $state === 'running';
+                                        $ports = [];
+                                        foreach (($ct['Ports'] ?? []) as $p) {
+                                            $pub = isset($p['PublicPort']) ? ($p['IP'] ?? '') . ':' . $p['PublicPort'] . '->' : '';
+                                            $ports[] = $pub . ($p['PrivatePort'] ?? '') . '/' . ($p['Type'] ?? '');
+                                        }
+                                    ?>
+                                        <tr>
+                                            <td class="key"><?= h($name) ?></td>
+                                            <td class="val"><code><?= h($ct['Image'] ?? '') ?></code></td>
+                                            <td class="val"><?= statusIcon($stateOk) ?> <?= h($state) ?></td>
+                                            <td class="val"><?= h($ct['Status'] ?? '') ?></td>
+                                            <td class="val"><code><?= h(implode(', ', $ports)) ?></code></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </table>
+                            </div>
+                        <?php else: ?>
+                            <div class="hint">Aucun container trouvé.</div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
+                <!-- Images + Networks + Volumes -->
+                <div class="infra-row">
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Images</div>
+                                <div class="card-sub"><?= count($dockerImages) ?> image(s)</div>
+                            </div>
+                            <div class="label">images</div>
+                        </div>
+                        <?php if ($dockerImages): ?>
+                            <div class="env-scroll">
+                                <table>
+                                    <tr><th>Repository:Tag</th><th>Size</th><th>Created</th></tr>
+                                    <?php foreach ($dockerImages as $img):
+                                        $tags = $img['RepoTags'] ?? ['<none>'];
+                                        $size = $img['Size'] ?? 0;
+                                        $created = isset($img['Created']) ? date('Y-m-d H:i', (int)$img['Created']) : '';
+                                    ?>
+                                        <tr>
+                                            <td class="val"><code><?= h(implode(', ', $tags)) ?></code></td>
+                                            <td class="val"><?= bytesToHuman($size) ?></td>
+                                            <td class="val"><?= h($created) ?></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </table>
+                            </div>
+                        <?php else: ?>
+                            <div class="hint">Aucune image trouvée.</div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div>
+                        <div class="card">
+                            <div class="card-header">
+                                <div>
+                                    <div class="card-title">Networks</div>
+                                    <div class="card-sub"><?= count($dockerNetworks) ?> network(s)</div>
+                                </div>
+                                <div class="label">networks</div>
+                            </div>
+                            <?php if ($dockerNetworks): ?>
+                                <table>
+                                    <tr><th>Name</th><th>Driver</th><th>Scope</th></tr>
+                                    <?php foreach ($dockerNetworks as $net): ?>
+                                        <tr>
+                                            <td class="key"><?= h($net['Name'] ?? '') ?></td>
+                                            <td class="val"><?= h($net['Driver'] ?? '') ?></td>
+                                            <td class="val"><?= h($net['Scope'] ?? '') ?></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </table>
+                            <?php else: ?>
+                                <div class="hint">Aucun network trouvé.</div>
+                            <?php endif; ?>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-header">
+                                <div>
+                                    <div class="card-title">Volumes</div>
+                                    <div class="card-sub"><?= count($dockerVolumes) ?> volume(s)</div>
+                                </div>
+                                <div class="label">volumes</div>
+                            </div>
+                            <?php if ($dockerVolumes): ?>
+                                <table>
+                                    <tr><th>Name</th><th>Driver</th></tr>
+                                    <?php foreach ($dockerVolumes as $vol): ?>
+                                        <tr>
+                                            <td class="key"><?= h($vol['Name'] ?? '') ?></td>
+                                            <td class="val"><?= h($vol['Driver'] ?? '') ?></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </table>
+                            <?php else: ?>
+                                <div class="hint">Aucun volume trouvé.</div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+
+            <?php endif; ?>
 
         </div>
     </main>
