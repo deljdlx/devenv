@@ -1,0 +1,34 @@
+# docker/filebeat/filebeat.yml
+filebeat.inputs:
+  - type: filestream
+    id: web-logs
+    enabled: true
+    paths:
+      - /var/logs/web/*.log
+    prospector.scanner:
+      check_interval: 1s
+
+processors:
+  - add_docker_metadata: ~
+  - drop_event:
+      when:
+        equals:
+          container.labels.com_docker_compose_service: "filebeat"
+  - decode_json_fields:
+      fields: ["message"]
+      target: "json"
+      overwrite_keys: true
+      add_error_key: true
+
+setup.kibana:
+  host: "kibana:5601"
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+
+setup.ilm.enabled: true
+setup.template.enabled: true
+setup.dashboards.enabled: false
+
+logging.level: warning
+logging.metrics.enabled: false

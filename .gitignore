@@ -1,0 +1,34 @@
+# Environnement
+.env
+id_rsa
+
+# Données / sauvegardes
+backups/
+
+# Sources projets (seul le squelette _default est versionné)
+src/*
+!src/.gitkeep
+!src/_default
+
+# Apache local overrides
+docker/apache/local-*.conf
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Dépendances
+node_modules/
+vendor/
+
+# Logs
+*.log
+
+# Claude Code
+.claude/
